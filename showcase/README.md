@@ -36,7 +36,7 @@ Open it, press **Sign in with skpods.id**, sign in at the Nextcloud form with a 
 
 Every app uses the same sign-in block, `PodSignIn` from `@skpods/ui`. Nobody types a server URL in the default case:
 
-- **Sign in with skpods.id**: one big button that signs in at `DEFAULT_ISSUER` from `@skpods/solid-web`. That is the only place the default provider is set (`VITE_POD_ISSUER` overrides it at build time). Today it is the dev server; it moves to the production skpods.id server later.
+- **Sign in with skpods.id**: one big button that signs in at `DEFAULT_ISSUER` from `@skpods/solid-web`. That is the only place the default provider is set (`VITE_POD_ISSUER` overrides it at build time). It is the production server, `https://pods.skpods.id`; build with `VITE_POD_ISSUER=https://pods-dev.skstack01.douno.it` to use the dev server.
 - **Use a different pod**: a quiet link that opens one field. It accepts a WebID (the profile's `solid:oidcIssuer` is used), a handle such as `alex@pods.example.com` (WebFinger, then the host itself), or a server address such as `pods.example.com` (used if its OpenID discovery answers). The logic is `resolvePodInput` in `packages/solid-web/src/signin.ts`.
 - **Continue as ...**: after a sign-in the account (WebID, sign-in server, profile name) is remembered in this browser's localStorage, and the next visit offers it above the big button, with a button to forget it. Apps call `useRememberAccount(session)` once. One account is signed in at a time; the list is keyed by WebID so it can grow into a pod picker.
 

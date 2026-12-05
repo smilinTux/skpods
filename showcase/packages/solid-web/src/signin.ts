@@ -8,9 +8,9 @@ const viteEnv = (import.meta as unknown as { env?: Record<string, string | undef
 
 /**
  * The pod provider behind the "Sign in with skpods.id" button. One constant for all apps: set VITE_POD_ISSUER at
- * build time to point it elsewhere. Today it is the dev server; it moves to the production skpods.id server later.
+ * build time to point it elsewhere (for example the dev server, https://pods-dev.skstack01.douno.it).
  */
-export const DEFAULT_ISSUER: string = (viteEnv?.VITE_POD_ISSUER ?? 'https://pods-dev.skstack01.douno.it').replace(/\/$/, '')
+export const DEFAULT_ISSUER: string = (viteEnv?.VITE_POD_ISSUER ?? 'https://pods.skpods.id').replace(/\/$/, '')
 
 /** The name people see on the big button. */
 export const DEFAULT_PROVIDER_NAME = 'skpods.id'
