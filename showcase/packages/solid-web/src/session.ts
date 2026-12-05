@@ -40,6 +40,12 @@ interface Pending {
 
 const REFRESH_MARGIN_MS = 60_000
 
+/** Runs `fn` under an exclusive Web Lock shared by the app's tabs, or directly where Web Locks are unavailable. */
+function withLock<T>(name: string, fn: () => Promise<T>): Promise<T> {
+  const locks = (globalThis as { navigator?: { locks?: { request(name: string, cb: () => Promise<T>): Promise<T> } } }).navigator?.locks
+  return locks ? locks.request(name, fn) : fn()
+}
+
 export class SolidSession {
   state: SessionState = 'anonymous'
   webId?: string
@@ -118,14 +124,24 @@ export class SolidSession {
     }
   }
 
-  /** Refresh with the refresh token. If that is impossible the session becomes 'expired' (call login() again). */
+  /**
+   * Refresh with the refresh token. If that is impossible the session becomes 'expired' (call login() again).
+   *
+   * All tabs of the app share the stored session, and a refresh token works once. So the refresh runs under
+   * a Web Lock shared by those tabs, and first re-reads the stored session: when another tab refreshed in the
+   * meantime, this tab takes over its tokens instead of sending its own, now used, refresh token.
+   */
   refresh(): Promise<string> {
-    this.refreshing ??= this.doRefresh().finally(() => (this.refreshing = undefined))
+    this.refreshing ??= withLock(`skpods:refresh:${this.persistKey()}`, () => this.doRefresh()).finally(() => (this.refreshing = undefined))
     return this.refreshing
   }
   private async doRefresh(): Promise<string> {
     const p = this.p
     if (!p) throw new Error('Not logged in')
+    if (await this.adoptStoredTokens(p)) {
+      this.emit()
+      return p.accessToken
+    }
     if (!p.refreshToken) return this.expire('No refresh token')
     try {
       const conf = this.conf ?? (this.conf = await discover(p.issuer))
@@ -144,6 +160,25 @@ export class SolidSession {
       if (e instanceof OidcError && (e.status === 400 || e.status === 401)) return this.expire(e.message)
       throw e
     }
+  }
+  /**
+   * Takes newer tokens of the same session from storage (another tab refreshed). Returns true when they
+   * replace this tab's and are still fresh, so no refresh is needed.
+   */
+  private async adoptStoredTokens(p: Persisted): Promise<boolean> {
+    let stored: Persisted | undefined
+    try {
+      stored = await this.kv.get<Persisted>(this.persistKey())
+    } catch {
+      return false
+    }
+    if (!stored || stored.issuer !== p.issuer || stored.clientId !== p.clientId) return false
+    if (stored.refreshToken === p.refreshToken && stored.accessToken === p.accessToken) return false
+    p.accessToken = stored.accessToken
+    p.refreshToken = stored.refreshToken
+    p.expiresAt = stored.expiresAt
+    p.webId = stored.webId || p.webId
+    return Date.now() < p.expiresAt - REFRESH_MARGIN_MS
   }
   private expire(reason: string): never {
     this.state = 'expired'
